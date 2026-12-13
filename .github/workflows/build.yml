@@ -41,7 +41,7 @@ jobs:
 
       - name: Install NDK and Platforms
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;23.1.7779620"
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;23.1.7779620"
 
       - name: Build Go Library
         run: |
