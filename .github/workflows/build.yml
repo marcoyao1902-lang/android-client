@@ -29,8 +29,12 @@ jobs:
         run: |
           # Remplace la classe incorrecte
           sed -i 's/BiometricPrompt.Authenticators/BiometricManager.Authenticators/g' app/src/main/java/io/netbird/client/MainActivity.java
-          # Ajoute l'import manquant tout en haut du fichier
+          # Ajoute l'import manquant
           sed -i '1i import androidx.biometric.BiometricManager;' app/src/main/java/io/netbird/client/MainActivity.java
+
+      - name: Add Biometric Dependency
+        run: |
+          sed -i 's/implementation(libs.browser)/implementation(libs.browser)\n    implementation("androidx.biometric:biometric:1.1.0")/' app/build.gradle.kts
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
