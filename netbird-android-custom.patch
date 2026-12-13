@@ -1,0 +1,589 @@
+diff --git a/PERSONNALISATION.md b/PERSONNALISATION.md
+new file mode 100644
+index 0000000..3269149
+--- /dev/null
++++ b/PERSONNALISATION.md
+@@ -0,0 +1,100 @@
++# Variante NetBird Android simplifiée
++
++Cette personnalisation conserve le moteur VPN, les services Go et le dialogue d’autorisation Android du client officiel NetBird. Elle simplifie l’accueil, traite une invitation QR et protège l’accès aux paramètres par biométrie.
++
++## Ce qui a été modifié
++
++- L’accueil présente le logo NetBird, un grand contrôle « Se connecter » / « Connecté », ainsi que l’état de connexion. Le fond du bouton devient vert lorsqu’il est actif.
++- Les onglets sont masqués dans la variante simplifiée. Un appui prolongé sur le logo ouvre les paramètres après validation biométrique Android (avec le code/verrouillage de l’appareil comme solution de repli si Android le propose).
++- L’application accepte un lien d’invitation `netbirdinvite://enroll` avec `key` et `server`. Elle préremplit la Setup Key sans l’afficher, utilise le flux d’enrôlement existant de NetBird et demande ensuite le démarrage du tunnel.
++- Android affichera sa confirmation système de création de VPN si le consentement n’a pas déjà été accordé. Cette étape n’est pas supprimable par l’application.
++
++Le logo et le nom d’application sont encore ceux de NetBird : remplacez-les par votre identité visuelle avant diffusion. Les ressources principales sont `app/src/main/res/drawable/nb_logo_full.xml`, les icônes du dossier `mipmap-*`, et `app/src/main/res/values/strings.xml` ainsi que `values-fr/strings.xml`.
++
++## Format du QR
++
++Le contenu du QR doit être une URI, par exemple pour NetBird Cloud :
++
++```text
++netbirdinvite://enroll?key=VOTRE-SETUP-KEY-TEMPORAIRE
++```
++
++Pour un serveur autohébergé, ajoutez son URL de gestion en encodant les caractères réservés :
++
++```text
++netbirdinvite://enroll?key=VOTRE-SETUP-KEY-TEMPORAIRE&server=https%3A%2F%2Fnetbird.exemple.fr%3A443
++```
++
++Le QR est ouvert par le lecteur de QR ou l’application caméra Android qui prend en charge les liens d’application. Le schéma est personnalisé et ne constitue pas un lien web universel `https://`. Lors de la création de vos QR, utilisez uniquement une Setup Key temporaire, à usage unique, avec la durée de validité la plus courte raisonnable, et supprimez-la/révoquez-la après usage ou expiration. Ne réutilisez pas une clé personnelle permanente et ne publiez pas le QR. Toute personne qui photographie ou copie le QR avant son utilisation peut tenter d’enrôler son propre appareil. Le client ne peut pas convertir une Setup Key classique en jeton d’invitation opaque sans service backend.
++
++## Compiler un APK debug
++
++Prérequis : Android Studio ou les outils Android avec Android SDK Platform 36, JDK 17 (le wrapper Gradle peut provisionner son propre JDK), Go et le NDK `23.1.7779620`. Le projet exige aussi le sous-module NetBird.
++
++À partir de la racine du dépôt :
++
++```bash
++# Le dépôt doit avoir été cloné avec ses sous-modules :
++# git clone --recurse-submodules https://github.com/netbirdio/android-client.git
++
++# Variables d’environnement selon votre installation Android SDK :
++export ANDROID_HOME="$HOME/Android/Sdk"   # sous Linux ; adaptez sur macOS/Windows
++export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
++
++sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;23.1.7779620"
++
++# Génère les bindings Android Go (nécessite Go et le NDK).
++./build-android-lib.sh
++
++# Compile l’APK debug.
++./gradlew :app:assembleDebug
++```
++
++L’APK debug est produit ici :
++
++```text
++app/build/outputs/apk/debug/app-debug.apk
++```
++
++Pour installer sur un appareil connecté avec ADB :
++
++```bash
++adb install -r app/build/outputs/apk/debug/app-debug.apk
++```
++
++Pour installer cette variante à côté de l’application NetBird officielle, définissez un identifiant d’application distinct avant compilation, par exemple :
++
++```bash
++export NETBIRD_APPLICATION_ID="fr.votreorganisation.accesprive"
++./gradlew :app:assembleDebug
++```
++
++Choisissez votre identifiant définitif avant une première diffusion : changer d’identifiant ultérieurement crée une application Android distincte et ne met pas à jour les installations existantes.
++
++## APK de production
++
++Un APK de production doit être signé avec votre propre clé de publication, conservée hors du dépôt et sauvegardée de manière sûre. Configurez les variables `NETBIRD_UPLOAD_STORE_FILE`, `NETBIRD_UPLOAD_STORE_PASSWORD`, `NETBIRD_UPLOAD_KEY_ALIAS` et `NETBIRD_UPLOAD_KEY_PASSWORD` dans l’environnement de build, puis lancez :
++
++```bash
++./gradlew :app:assembleRelease
++```
++
++Ne commitez jamais le keystore ni ses mots de passe. Vérifiez l’empreinte de l’APK, testez l’installation et le parcours de connexion sur les versions d’Android que vous ciblez avant de le distribuer.
++
++## Licence et diffusion
++
++Le dépôt du client Android NetBird est publié sous GPL-3.0. Une diffusion de cette variante doit respecter les obligations de cette licence, notamment fournir le code source correspondant et conserver les avis/licences applicables. Vérifiez les licences des dépendances et du sous-module avant toute publication ou redistribution.
++
++## Appliquer le patch fourni à la révision source
++
++Le patch livré avec ces instructions correspond au commit Android NetBird `2370dfa80de8906dd445ea81c40c8d89931b8cea` (sous-module `netbird` inclus dans ce commit). Dans un terminal où le fichier patch est accessible :
++
++```bash
++git clone --recurse-submodules https://github.com/netbirdio/android-client.git
++cd android-client
++git checkout 2370dfa80de8906dd445ea81c40c8d89931b8cea
++git submodule update --init --recursive
++git apply /chemin/vers/netbird-android-custom.patch
++```
++
++Puis suivez les étapes de compilation ci-dessus. Appliquez le patch uniquement à cette révision de base ; les fichiers Android NetBird évoluent, et un commit plus récent peut nécessiter une adaptation manuelle.
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 9638799..2ab6734 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -72,6 +72,7 @@ dependencies {
+     implementation(project(":tool"))
+     implementation(project(":gomobile"))
+     implementation(libs.appcompat)
++    implementation(libs.biometric)
+     implementation(libs.material)
+     implementation(libs.constraintlayout)
+     implementation(libs.lifecycle.livedata.ktx)
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index f69d9cc..6280e54 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -61,6 +61,12 @@
+                 <category android:name="android.intent.category.LAUNCHER" />
+                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+             </intent-filter>
++            <intent-filter>
++                <action android:name="android.intent.action.VIEW" />
++                <category android:name="android.intent.category.DEFAULT" />
++                <category android:name="android.intent.category.BROWSABLE" />
++                <data android:scheme="netbirdinvite" android:host="enroll" />
++            </intent-filter>
+         </activity>
+ 
+         <!-- Persists the in-app language choice on API < 33 (AppCompat per-app locales). -->
+@@ -85,4 +91,4 @@
+         </service>
+     </application>
+ 
+-</manifest>
+\ No newline at end of file
++</manifest>
+diff --git a/app/src/main/java/io/netbird/client/MainActivity.java b/app/src/main/java/io/netbird/client/MainActivity.java
+index 7b2714a..1ca07f1 100644
+--- a/app/src/main/java/io/netbird/client/MainActivity.java
++++ b/app/src/main/java/io/netbird/client/MainActivity.java
+@@ -33,6 +33,7 @@ import androidx.activity.result.ActivityResultLauncher;
+ import androidx.activity.result.contract.ActivityResultContracts;
+ import androidx.annotation.NonNull;
+ import androidx.appcompat.app.AlertDialog;
++import androidx.biometric.BiometricPrompt;
+ import androidx.core.content.ContextCompat;
+ import androidx.core.graphics.Insets;
+ import androidx.core.view.ViewCompat;
+@@ -57,6 +58,7 @@ import io.netbird.client.tool.SessionEventListener;
+ import io.netbird.client.tool.VPNService;
+ import io.netbird.client.ui.DialogFragments;
+ import io.netbird.client.ui.PreferenceUI;
++import io.netbird.client.ui.server.ManagementUrl;
+ import io.netbird.client.ui.ssh.SshSessionManager;
+ import io.netbird.gomobile.android.Android;
+ import io.netbird.gomobile.android.ConnectionListener;
+@@ -104,6 +106,7 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+     // Set when the notification's "Extend session" action arrives before the
+     // service binding is up; executed from onServiceConnected.
+     private boolean pendingExtendRequest = false;
++    private boolean pendingConnectRequest = false;
+     // Guards the extend flow's cancel path: the SSO surface reports its
+     // dismissal even after a successful login, which must not cancel.
+     private volatile boolean extendInProgress = false;
+@@ -161,6 +164,10 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+                 pendingExtendRequest = false;
+                 extendSession();
+             }
++            if (pendingConnectRequest) {
++                pendingConnectRequest = false;
++                switchConnection(true);
++            }
+         }
+ 
+         @Override
+@@ -227,7 +234,6 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+         topLevelDestinations.add(R.id.nav_peers);
+         topLevelDestinations.add(R.id.nav_networks);
+         topLevelDestinations.add(R.id.nav_ssh_sessions);
+-        topLevelDestinations.add(R.id.nav_settings);
+         mAppBarConfiguration = new AppBarConfiguration.Builder(topLevelDestinations).build();
+         navController = Navigation.findNavController(this, R.id.nav_host_fragment_content_main);
+         NavigationUI.setupActionBarWithNavController(this, navController, mAppBarConfiguration);
+@@ -271,7 +277,9 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+                 });
+                 return;
+             }
+-            bottomNav.setVisibility(View.VISIBLE);
++            // The branded variant exposes only the connection screen. Admins
++            // reach Settings through the authenticated long-press on the logo.
++            bottomNav.setVisibility(View.GONE);
+ 
+             // Home, Peers and Networks don't need a toolbar — bottom nav already
+             // identifies the screen. Sub-screens keep the toolbar with title + Up
+@@ -381,17 +389,85 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+ 
+         // The fragment clears the first-launch flag itself once the user commits
+         // to a server, so leaving the app on the onboarding screen shows it again.
+-        if (savedInstanceState == null && PreferenceUI.isFirstLaunch(this)) {
++        if (savedInstanceState == null && PreferenceUI.isFirstLaunch(this)
++                && !isInvitationIntent(getIntent())) {
+             showFirstInstallFragment();
+         }
+ 
+         handleSessionIntent(getIntent());
++        handleInvitationIntent(getIntent());
+     }
+ 
+     @Override
+     protected void onNewIntent(Intent intent) {
+         super.onNewIntent(intent);
++        setIntent(intent);
+         handleSessionIntent(intent);
++        handleInvitationIntent(intent);
++    }
++
++    private boolean isInvitationIntent(Intent intent) {
++        Uri data = intent != null ? intent.getData() : null;
++        return Intent.ACTION_VIEW.equals(intent != null ? intent.getAction() : null)
++                && data != null
++                && "netbirdinvite".equals(data.getScheme())
++                && "enroll".equals(data.getHost());
++    }
++
++    /** Accepts a URI encoded in a QR code: netbirdinvite://enroll?key=UUID&server=URL */
++    private void handleInvitationIntent(Intent intent) {
++        if (!isInvitationIntent(intent) || navController == null) {
++            return;
++        }
++        Uri data = intent.getData();
++        String key = data.getQueryParameter("key");
++        // Do not retain a credential-bearing invitation URI as the Activity's
++        // launch intent after extracting its one-time key.
++        setIntent(new Intent(this, MainActivity.class));
++        if (key == null || key.trim().isEmpty()) {
++            Toast.makeText(this, R.string.invitation_missing_key, Toast.LENGTH_LONG).show();
++            return;
++        }
++        Bundle args = new Bundle();
++        args.putString("inviteKey", key.trim());
++        args.putString("inviteServer", data.getQueryParameter("server") != null
++                ? data.getQueryParameter("server") : ManagementUrl.CLOUD);
++        navController.navigate(R.id.firstInstallFragment, args);
++    }
++
++    /** Opens the admin-only settings after Android confirms the administrator biometrically. */
++    public void authenticateAdmin(Runnable onAuthenticated) {
++        BiometricPrompt prompt = new BiometricPrompt(
++                this,
++                ContextCompat.getMainExecutor(this),
++                new BiometricPrompt.AuthenticationCallback() {
++                    @Override
++                    public void onAuthenticationSucceeded(
++                            @NonNull BiometricPrompt.AuthenticationResult result) {
++                        if (onAuthenticated != null) {
++                            onAuthenticated.run();
++                        }
++                    }
++                });
++        BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
++                .setTitle(getString(R.string.admin_auth_title))
++                .setSubtitle(getString(R.string.admin_auth_subtitle))
++                .setAllowedAuthenticators(BiometricPrompt.Authenticators.BIOMETRIC_STRONG
++                        | BiometricPrompt.Authenticators.DEVICE_CREDENTIAL)
++                .build();
++        prompt.authenticate(promptInfo);
++    }
++
++    public void requestAdminSettings() {
++        authenticateAdmin(() -> {
++            if (navController == null) {
++                return;
++            }
++            NavDestination current = navController.getCurrentDestination();
++            if (current == null || current.getId() != R.id.nav_settings) {
++                navController.navigate(R.id.nav_settings);
++            }
++        });
+     }
+ 
+     // The persistent notification's "Extend session" action lands here; the
+@@ -624,6 +700,9 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+     public void switchConnection(boolean status) {
+         if (mBinder == null) {
+             Log.w(LOGTAG, "VPN binder is null");
++            if (status) {
++                pendingConnectRequest = true;
++            }
+             return;
+         }
+ 
+diff --git a/app/src/main/java/io/netbird/client/ui/fistinstall/FirstInstallFragment.java b/app/src/main/java/io/netbird/client/ui/fistinstall/FirstInstallFragment.java
+index 3cc75d8..eaa9a6b 100644
+--- a/app/src/main/java/io/netbird/client/ui/fistinstall/FirstInstallFragment.java
++++ b/app/src/main/java/io/netbird/client/ui/fistinstall/FirstInstallFragment.java
+@@ -62,6 +62,7 @@ public class FirstInstallFragment extends Fragment {
+     // True once the policy has taken the management server over, so the
+     // busy-state helper below cannot hand it back when a login finishes.
+     private boolean serverLocked;
++    private boolean autoConnectAfterEnrollment;
+ 
+     @Override
+     public View onCreateView(@NonNull LayoutInflater inflater,
+@@ -94,6 +95,25 @@ public class FirstInstallFragment extends Fragment {
+         }
+ 
+         applyMDMPolicy(view);
++
++        Bundle invitation = getArguments();
++        if (invitation != null && invitation.containsKey("inviteKey")) {
++            String server = invitation.getString("inviteServer", ManagementUrl.CLOUD);
++            String key = invitation.getString("inviteKey", "").trim();
++            if (!serverLocked) {
++                if (ManagementUrl.isCloud(server)) {
++                    serverSwitch.setSelfHostedSilently(false);
++                    binding.editTextServerUrl.setText("");
++                } else {
++                    serverSwitch.setSelfHostedSilently(true);
++                    binding.editTextServerUrl.setText(server);
++                }
++            }
++            setupKeySection.setProvisionedKey(key);
++            autoConnectAfterEnrollment = true;
++            // Submit through the existing validation and authentication flow.
++            binding.getRoot().post(this::onContinue);
++        }
+     }
+ 
+     /**
+@@ -136,7 +156,12 @@ public class FirstInstallFragment extends Fragment {
+     private void onContinue() {
+         String key = setupKeySection.key();
+         if (!key.isEmpty() && setupKeySection.isKeyInvalid(key)) {
+-            setupKeySection.showError(getString(R.string.change_server_error_invalid_setup_key));
++            if (autoConnectAfterEnrollment) {
++                android.widget.Toast.makeText(requireContext(), R.string.invitation_invalid_key,
++                        android.widget.Toast.LENGTH_LONG).show();
++            } else {
++                setupKeySection.showError(getString(R.string.change_server_error_invalid_setup_key));
++            }
+             return;
+         }
+ 
+@@ -159,6 +184,13 @@ public class FirstInstallFragment extends Fragment {
+         }
+         String targetUrl = ManagementUrl.normalize(rawUrl);
+ 
++        // QR invitations are intended to be hands-off; the authenticated
++        // setup-key request is the authoritative reachability check.
++        if (autoConnectAfterEnrollment) {
++            applyServer(targetUrl, key);
++            return;
++        }
++
+         // Probe unless the user already chose to proceed past the warning. A
+         // setup-key login is no substitute: it reports an auth failure, not an
+         // unreachable host, so a typo in the URL would surface as a confusing
+@@ -235,7 +267,12 @@ public class FirstInstallFragment extends Fragment {
+                         return;
+                     }
+                     setBusy(false);
++                    boolean connectAfterEnrollment = autoConnectAfterEnrollment;
++                    android.app.Activity hostActivity = requireActivity();
+                     finish();
++                    if (connectAfterEnrollment && hostActivity instanceof io.netbird.client.ServiceAccessor) {
++                        ((io.netbird.client.ServiceAccessor) hostActivity).switchConnection(true);
++                    }
+                 });
+             }
+ 
+diff --git a/app/src/main/java/io/netbird/client/ui/home/HomeFragment.java b/app/src/main/java/io/netbird/client/ui/home/HomeFragment.java
+index 1b77a46..9858970 100644
+--- a/app/src/main/java/io/netbird/client/ui/home/HomeFragment.java
++++ b/app/src/main/java/io/netbird/client/ui/home/HomeFragment.java
+@@ -27,6 +27,7 @@ import com.google.android.material.switchmaterial.SwitchMaterial;
+ import java.util.function.IntSupplier;
+ 
+ import io.netbird.client.PlatformUtils;
++import io.netbird.client.MainActivity;
+ import io.netbird.client.R;
+ import io.netbird.client.ServiceAccessor;
+ import io.netbird.client.StateListener;
+@@ -152,6 +153,20 @@ public class HomeFragment extends Fragment implements StateListener, RouteChange
+ 
+         buttonConnect = binding.btnConnect;
+ 
++        // The branded build keeps the main screen focused on connection state.
++        binding.profileChip.setVisibility(View.GONE);
++        binding.textHostname.setVisibility(View.GONE);
++        binding.networkAddressSummary.setVisibility(View.GONE);
++        binding.infoRows.setVisibility(View.GONE);
++        binding.exitNodeRow.setVisibility(View.GONE);
++        binding.sessionExpiryRow.setVisibility(View.GONE);
++        binding.homeLogo.setOnLongClickListener(v -> {
++            if (getActivity() instanceof MainActivity) {
++                ((MainActivity) getActivity()).requestAdminSettings();
++            }
++            return true;
++        });
++
+         // Toggle taps drive the connection. We use a click listener rather than a
+         // checked-change listener so that programmatic state updates coming from the
+         // service (connected/disconnected callbacks) don't trigger a connection switch.
+@@ -903,6 +918,7 @@ public class HomeFragment extends Fragment implements StateListener, RouteChange
+         if (binding == null) {
+             return;
+         }
++        binding.sessionExpiryRow.setVisibility(View.GONE);
+         long deadline = sessionDeadlineUnixSeconds;
+         if (deadline <= 0) {
+             binding.sessionExpiryRow.setVisibility(View.GONE);
+diff --git a/app/src/main/java/io/netbird/client/ui/server/SetupKeySection.java b/app/src/main/java/io/netbird/client/ui/server/SetupKeySection.java
+index 60bbce1..86360fa 100644
+--- a/app/src/main/java/io/netbird/client/ui/server/SetupKeySection.java
++++ b/app/src/main/java/io/netbird/client/ui/server/SetupKeySection.java
+@@ -50,6 +50,15 @@ public final class SetupKeySection {
+         return input;
+     }
+ 
++    /** Prefills a QR-provisioned key and keeps the credential out of the UI. */
++    public void setProvisionedKey(String key) {
++        toggle.setChecked(true);
++        input.setText(key);
++        input.setVisibility(View.GONE);
++        warning.setVisibility(View.GONE);
++        row.setVisibility(View.GONE);
++    }
++
+     /** The entered key, or an empty string when switched off or blank. */
+     public String key() {
+         return toggle.isChecked() ? input.getText().toString().trim() : "";
+diff --git a/app/src/main/res/drawable/connect_switch_thumb.xml b/app/src/main/res/drawable/connect_switch_thumb.xml
+index c9fd09d..028ed7e 100644
+--- a/app/src/main/res/drawable/connect_switch_thumb.xml
++++ b/app/src/main/res/drawable/connect_switch_thumb.xml
+@@ -9,16 +9,16 @@
+     <item>
+         <shape android:shape="oval">
+             <size
+-                android:width="44dp"
+-                android:height="44dp" />
++                android:width="64dp"
++                android:height="64dp" />
+             <solid android:color="@android:color/transparent" />
+         </shape>
+     </item>
+ 
+     <!-- Visible white thumb, centred -->
+     <item
+-        android:width="38dp"
+-        android:height="38dp"
++        android:width="54dp"
++        android:height="54dp"
+         android:gravity="center">
+         <shape android:shape="oval">
+             <solid android:color="@android:color/white" />
+diff --git a/app/src/main/res/drawable/connect_switch_track.xml b/app/src/main/res/drawable/connect_switch_track.xml
+index 9c14bcb..cd84818 100644
+--- a/app/src/main/res/drawable/connect_switch_track.xml
++++ b/app/src/main/res/drawable/connect_switch_track.xml
+@@ -1,13 +1,12 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<!-- Pill-shaped track for the home connect toggle. Colours are defined per state here
+-     (no trackTint) so the disconnected state can carry a subtle darker border while the
+-     connected state stays a clean orange fill. -->
++<!-- Wide pill track for the simplified home connection control. Colours are defined per
++     state here (no trackTint), with a neutral disconnected state and green connected state. -->
+ <selector xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+-    <!-- Connected: orange fill, no border -->
++    <!-- Connected: green fill, no border -->
+     <item android:state_checked="true">
+         <shape android:shape="rectangle">
+-            <size android:width="88dp" android:height="44dp" />
++            <size android:width="236dp" android:height="64dp" />
+             <corners android:radius="100dp" />
+             <solid android:color="@color/connect_track_on" />
+         </shape>
+@@ -16,7 +15,7 @@
+     <!-- Disconnected: light grey fill with a thin, slightly darker border -->
+     <item>
+         <shape android:shape="rectangle">
+-            <size android:width="88dp" android:height="44dp" />
++            <size android:width="236dp" android:height="64dp" />
+             <corners android:radius="100dp" />
+             <solid android:color="@color/connect_track_off" />
+             <stroke
+diff --git a/app/src/main/res/layout/fragment_home.xml b/app/src/main/res/layout/fragment_home.xml
+index 333c6af..d2aab4d 100644
+--- a/app/src/main/res/layout/fragment_home.xml
++++ b/app/src/main/res/layout/fragment_home.xml
+@@ -99,7 +99,10 @@
+         android:contentDescription="@string/main_desc_connect"
+         android:focusable="true"
+         android:focusableInTouchMode="false"
+-        android:switchMinWidth="92dp"
++        android:showText="true"
++        android:textOff="@string/connect_action"
++        android:textOn="@string/connected_action"
++        android:switchMinWidth="236dp"
+         android:thumb="@drawable/connect_switch_thumb"
+         app:track="@drawable/connect_switch_track"
+         app:useMaterialThemeColors="false"
+diff --git a/app/src/main/res/values-fr/strings.xml b/app/src/main/res/values-fr/strings.xml
+index 437f2a9..53b565d 100644
+--- a/app/src/main/res/values-fr/strings.xml
++++ b/app/src/main/res/values-fr/strings.xml
+@@ -30,8 +30,14 @@
+     <string name="main_status_no_network">Aucun réseau disponible</string>
+     <string name="main_status_connected">Connecté</string>
+     <string name="main_status_disconnecting">Déconnexion…</string>
++    <string name="connect_action">Se connecter</string>
++    <string name="connected_action">Connecté</string>
++    <string name="invitation_missing_key">Ce lien d’invitation ne contient pas de clé d’installation.</string>
++    <string name="invitation_invalid_key">Cette invitation contient une clé d’installation invalide.</string>
++    <string name="admin_auth_title">Accès administrateur</string>
++    <string name="admin_auth_subtitle">Authentifiez-vous pour ouvrir les paramètres avancés</string>
+     <string name="main_desc_connect">connexion/déconnexion</string>
+-    <string name="main_desc_logo">Logo NetBird</string>
++    <string name="main_desc_logo">Logo NetBird. Appui long pour les paramètres administrateur.</string>
+     <string name="main_desc_copy">Copier dans le presse-papiers</string>
+     <string name="main_copied">Copié</string>
+     <string name="main_value_empty">–</string>
+diff --git a/app/src/main/res/values/colors.xml b/app/src/main/res/values/colors.xml
+index c11da82..347d05f 100644
+--- a/app/src/main/res/values/colors.xml
++++ b/app/src/main/res/values/colors.xml
+@@ -48,7 +48,7 @@
+     <color name="track_off_color">#40000000</color>
+ 
+     <!-- Custom home connect toggle -->
+-    <color name="connect_track_on">#F58431</color>
++    <color name="connect_track_on">#218C4A</color>
+     <color name="connect_track_off">#D0D0D0</color>
+     <color name="connect_track_off_stroke">#B5B5B5</color>
+     <color name="connect_thumb_on">#FFFFFF</color>
+@@ -68,4 +68,4 @@
+ 
+     <!-- Destructive actions (Remove), mirroring the desktop danger variant -->
+     <color name="nb_danger">#DC2626</color>
+-</resources>
+\ No newline at end of file
++</resources>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index d6b7215..2c5237d 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -30,8 +30,14 @@
+     <string name="main_status_connected">Connected</string>
+     <string name="main_status_disconnecting">Disconnecting…</string>
+     <string name="main_status_login_required">Login required</string>
++    <string name="connect_action">Connect</string>
++    <string name="connected_action">Connected</string>
++    <string name="invitation_missing_key">This invitation link does not contain a setup key.</string>
++    <string name="invitation_invalid_key">This invitation contains an invalid setup key.</string>
++    <string name="admin_auth_title">Administrator access</string>
++    <string name="admin_auth_subtitle">Authenticate to open advanced settings</string>
+     <string name="main_desc_connect">connect-disconnect</string>
+-    <string name="main_desc_logo">NetBird logo</string>
++    <string name="main_desc_logo">NetBird logo. Long press for administrator settings.</string>
+     <string name="main_desc_copy">Copy to clipboard</string>
+     <string name="main_copied">Copied</string>
+     <string name="main_value_empty">–</string>
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index 2f9efe3..f27ed54 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -1,6 +1,7 @@
+ [versions]
+ agp = "8.13.0"
+ browser = "1.8.0"
++biometric = "1.1.0"
+ junit = "4.13.2"
+ json = "20240303"
+ junitVersion = "1.2.1"
+@@ -22,6 +23,7 @@ work = "2.10.1"
+ 
+ [libraries]
+ browser = { module = "androidx.browser:browser", version.ref = "browser" }
++biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
+ junit = { group = "junit", name = "junit", version.ref = "junit" }
+ # Real org.json for JVM unit tests: the one in android.jar is a stub that throws.
+ json = { group = "org.json", name = "json", version.ref = "json" }
